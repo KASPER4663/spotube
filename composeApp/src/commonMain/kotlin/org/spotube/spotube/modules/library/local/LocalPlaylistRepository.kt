@@ -58,15 +58,17 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
         description: String? = null,
         coverBase64: String? = null,
         trackPaths: List<String> = emptyList(),
-        isHybrid: Boolean = false): LocalPlaylist {
+        isHybrid: Boolean = false,
+        items: List<LocalPlaylistItem> = emptyList()): LocalPlaylist {
+        val initialItems = if (items.isNotEmpty()) items else trackPaths.distinct().map { LocalPlaylistItem.Local(it) }
         val playlist = LocalPlaylist(
             id = newLocalPlaylistId(),
             name = name.trim(),
             description = description?.trim()?.takeIf { it.isNotBlank() },
             coverBase64 = coverBase64?.takeIf { it.isNotBlank() },
-            trackPaths = trackPaths.distinct(),
+            trackPaths = if (isHybrid) initialItems.filterIsInstance<LocalPlaylistItem.Local>().map { it.path } else trackPaths.distinct(),
             isHybrid = isHybrid,
-            items = if (isHybrid) trackPaths.distinct().map { LocalPlaylistItem.Local(it) } else emptyList(),
+            items = if (isHybrid) initialItems else emptyList(),
             createdAtEpochMs = Clock.System.now().toEpochMilliseconds())
         mutate { it + playlist }
         return playlist
