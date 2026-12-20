@@ -40,7 +40,7 @@ data class PlaylistFormUiState(
 )
 
 /** Where a new playlist lives: through the signed-in account, or on this device. */
-enum class PlaylistFormSource { Online, Local }
+enum class PlaylistFormSource { Online, Local, Hybrid }
 
 /**
  * Async state of [PlaylistFormSheet] (visibility, image encoding, submission), owned by the
