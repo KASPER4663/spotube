@@ -194,13 +194,18 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
 
     suspend fun moveTrack(id: String, fromIndex: Int, toIndex: Int) {
         update(id) { playlist ->
-            val paths = playlist.trackPaths.toMutableList()
-            if (fromIndex in paths.indices && toIndex in paths.indices) {
-                paths.add(toIndex, paths.removeAt(fromIndex))
-                playlist.copy(trackPaths = paths)
-            } else {
-                playlist
-            }
+            val items = playlist.orderedItems().toMutableList()
+            val localItems = items.filterIsInstance<LocalPlaylistItem.Local>()
+            if (fromIndex !in localItems.indices || toIndex !in localItems.indices) return@update playlist
+            val fromPath = localItems[fromIndex].path
+            val toPath = localItems[toIndex].path
+            val fromItemIndex = items.indexOfFirst { it is LocalPlaylistItem.Local && it.path == fromPath }
+            val toItemIndex = items.indexOfFirst { it is LocalPlaylistItem.Local && it.path == toPath }
+            items.add(toItemIndex, items.removeAt(fromItemIndex))
+            playlist.copy(
+                trackPaths = items.filterIsInstance<LocalPlaylistItem.Local>().map { it.path },
+                items = items
+            )
         }
     }
 
