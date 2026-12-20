@@ -43,9 +43,11 @@ import org.spotube.spotube.modules.library.local.LocalMediaCollectionsRepository
 import org.spotube.spotube.modules.library.local.indexByReferencePath
 import org.spotube.spotube.modules.library.local.LocalCollectionTrack
 import org.spotube.spotube.modules.library.local.LocalPlaylist
+import org.spotube.spotube.modules.library.local.LocalPlaylistItem
 import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
 import org.spotube.spotube.modules.library.local.reencodeLocalCoverBase64
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaTrack
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.modules.library.playlist.PlaylistFormController
 import org.spotube.spotube.modules.library.playlist.PlaylistFormData
 import org.spotube.spotube.modules.library.playlist.PlaylistFormUiState
@@ -73,6 +75,12 @@ data class LocalTrackPickerTrackUi(
     val title: String,
     val subtitle: String?,
     val artwork: ByteArray?
+)
+
+private data class ResolvedPlaylistItem(
+    val key: String,
+    val ui: LocalPlaylistTrackUi,
+    val queueEntry: QueueEntry
 )
 
 /** State of the add-tracks sheet; the query and the selection live here, never in the composable. */
@@ -178,14 +186,21 @@ class LocalPlaylistViewModel(
         val tracksByPath = mediaTracks.indexByReferencePath()
         LocalPlaylistUiState.Loaded(
             playlist = playlist,
-            tracks = playlist.trackPaths.mapNotNull { path -> tracksByPath[path]?.let { localPlaylistTrackUi(it, path) } },
+            tracks = playlist.orderedItems().mapNotNull { item ->
+                when (item) {
+                    is LocalPlaylistItem.Local -> tracksByPath[item.path]?.let {
+                        localPlaylistTrackUi(it, item.path)
+                    }
+                    is LocalPlaylistItem.Streaming -> item.track.toPlaylistTrackUi()
+                }
+            },
             isPlaying = (playback.first as? QueueCollectionEntry.Playlist)?.id == playlistId && playback.second == PlayerState.PLAYING,
             showEditForm = formState.isVisible,
             showAddTracks = t.addTracks.visible,
             showDeleteConfirm = t.showDeleteConfirm,
             editFormState = formState,
             addTracksState = if (t.addTracks.visible) {
-                val inPlaylist = playlist.trackPaths.toHashSet()
+                val inPlaylist = playlist.orderedItems().filterIsInstance<LocalPlaylistItem.Local>().map { it.path }.toHashSet()
                 val query = t.addTracks.query.trim()
                 // Only tracks that can actually be added; the picker list is rebuilt while open.
                 val candidates = mediaTracks
@@ -203,10 +218,32 @@ class LocalPlaylistViewModel(
 
     // ---------- Playback ----------
 
-    /** The playlist's tracks in user order, resolved from the current index snapshot. */
-    private fun resolveTracks(playlist: LocalPlaylist): List<LocalMediaTrack> {
+    /** Resolve mixed items in their saved order; missing local files are skipped. */
+    private fun resolveEntries(playlist: LocalPlaylist): List<ResolvedPlaylistItem> {
         val tracksByPath = collectionsRepository.tracks.value.indexByReferencePath()
-        return playlist.trackPaths.mapNotNull { tracksByPath[it] }
+        return playlist.orderedItems().mapNotNull { item ->
+            when (item) {
+                is LocalPlaylistItem.Local -> {
+                    val track = tracksByPath[item.path] ?: return@mapNotNull null
+                    ResolvedPlaylistItem(
+                        key = item.path,
+                        ui = LocalPlaylistTrackUi(
+                            path = item.path,
+                            title = track.name,
+                            subtitle = track.artists.joinToString(" • "),
+                            durationLabel = null,
+                            artwork = track.coverBytes
+                        ),
+                        queueEntry = track.toQueueEntry()
+                    )
+                }
+                is LocalPlaylistItem.Streaming -> ResolvedPlaylistItem(
+                    key = "streaming:${item.track.id}",
+                    ui = item.track.toPlaylistTrackUi(),
+                    queueEntry = QueueEntry.StreamingTrack(track = item.track, url = "")
+                )
+            }
+        }
     }
 
     private fun LocalMediaTrack.toQueueEntry() = QueueEntry.LocalTrack(
@@ -218,12 +255,22 @@ class LocalPlaylistViewModel(
         url = path
     )
 
-    private fun playTracks(tracks: List<LocalMediaTrack>, startPosition: Int) {
-        if (tracks.isEmpty()) return
-        val entries = tracks.map { it.toQueueEntry() }
+    private fun MetadataTrack.toPlaylistTrackUi(): LocalPlaylistTrackUi {
+        val seconds = durationMs / 1000
+        return LocalPlaylistTrackUi(
+            path = "streaming:$id",
+            title = title,
+            subtitle = artists.joinToString(" • ") { it.name }.ifBlank { null },
+            durationLabel = if (seconds > 0) "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}" else null,
+            artwork = null
+        )
+    }
+
+    private fun playTracks(items: List<ResolvedPlaylistItem>, startPosition: Int) {
+        if (items.isEmpty()) return
         viewModelScope.launch {
             audioPlayerQueue.load(
-                entries = entries,
+                entries = items.map { it.queueEntry },
                 autoPlay = true,
                 startPosition = startPosition,
                 collectionEntry = QueueCollectionEntry.Playlist(playlistId)
@@ -240,30 +287,40 @@ class LocalPlaylistViewModel(
             return
         }
         val state = uiState.value as? LocalPlaylistUiState.Loaded ?: return
-        playTracks(resolveTracks(state.playlist), 0)
+        playTracks(resolveEntries(state.playlist), 0)
     }
 
     fun playFrom(trackPath: String) {
         val state = uiState.value as? LocalPlaylistUiState.Loaded ?: return
-        val tracks = resolveTracks(state.playlist)
-        val index = tracks.indexOfFirst { trackPath in it.referencePaths }
-        if (index >= 0) playTracks(tracks, index)
+        val entries = resolveEntries(state.playlist)
+        val index = entries.indexOfFirst { it.key == trackPath }
+        if (index >= 0) playTracks(entries, index)
     }
 
     fun shufflePlay() {
         val state = uiState.value as? LocalPlaylistUiState.Loaded ?: return
-        playTracks(resolveTracks(state.playlist).shuffled(), 0)
+        playTracks(resolveEntries(state.playlist).shuffled(), 0)
     }
 
     fun addToQueue() {
         val state = uiState.value as? LocalPlaylistUiState.Loaded ?: return
-        val entries = resolveTracks(state.playlist).map { it.toQueueEntry() }
+        val entries = resolveEntries(state.playlist).map { it.queueEntry }
         if (entries.isEmpty()) return
         viewModelScope.launch { audioPlayerQueue.addAllToQueue(entries) }
     }
 
     fun removeTrack(trackPath: String) {
-        viewModelScope.launch { localPlaylistRepository.removeTrack(playlistId, trackPath) }
+        viewModelScope.launch {
+            if (trackPath.startsWith("streaming:")) {
+                val id = trackPath.removePrefix("streaming:")
+                val playlist = (uiState.value as? LocalPlaylistUiState.Loaded)?.playlist ?: return@launch
+                val item = playlist.orderedItems().filterIsInstance<LocalPlaylistItem.Streaming>()
+                    .firstOrNull { it.track.id == id } ?: return@launch
+                localPlaylistRepository.removeItem(playlistId, item)
+            } else {
+                localPlaylistRepository.removeTrack(playlistId, trackPath)
+            }
+        }
     }
 
     // ---------- Edit form ----------
