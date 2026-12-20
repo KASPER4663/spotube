@@ -252,7 +252,6 @@ private fun PlaylistFormFields(
                                 when (option) {
                                     PlaylistFormSource.Online -> stringResource(Res.string.library_playlist_form_source_online)
                                     PlaylistFormSource.Local -> stringResource(Res.string.library_playlist_form_source_local)
-                                    PlaylistFormSource.Hybrid -> "Hybrid"
                                 }
                             )
                         }
@@ -262,7 +261,6 @@ private fun PlaylistFormFields(
                     when (source) {
                         PlaylistFormSource.Online -> stringResource(Res.string.library_playlist_form_source_online_description)
                         PlaylistFormSource.Local -> stringResource(Res.string.library_playlist_form_source_local_description)
-                        PlaylistFormSource.Hybrid -> "Mix songs stored on your phone with tracks from Spotube."
                     },
                     style = AppTheme.typography.bodySmall,
                     color = AppTheme.colors.onSurfaceVariant
