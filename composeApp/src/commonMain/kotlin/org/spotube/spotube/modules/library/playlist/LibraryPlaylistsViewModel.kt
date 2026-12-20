@@ -292,17 +292,6 @@ class LibraryPlaylistsViewModel(
                 )
             }
 
-            PlaylistFormSource.Hybrid -> playlistForm.submit(onSuccess = libraryState::dismissCreatePlaylist) {
-                localPlaylistRepository.create(
-                    name = data.name,
-                    description = data.description.ifBlank { null },
-                    coverBase64 = data.imageBase64.takeIf { it.isNotBlank() }?.let {
-                        reencodeLocalCoverBase64(it)
-                    },
-                    isHybrid = true
-                )
-            }
-
             PlaylistFormSource.Online -> playlistForm.submit(onSuccess = libraryState::dismissCreatePlaylist) {
                 repository.createPlaylist(
                     name = data.name,
@@ -563,7 +552,7 @@ class LibraryPlaylistsViewModel(
         viewModelScope.launch {
             runCatching {
                 when (current.destination) {
-                    PlaylistFormSource.Local, PlaylistFormSource.Hybrid -> playlistTransferService.importAsLocalPlaylist(
+                    PlaylistFormSource.Local -> playlistTransferService.importAsLocalPlaylist(
                         playlist = playlistToImport,
                         sourceDir = current.sourceDir
                     )
