@@ -98,6 +98,8 @@ fun AddToPlaylistPicker(
     val isLargeScreen = currentWindowWidthBreakpoint() isAtLeast WindowBreakpoints.Medium
 
     var playlists by remember { mutableStateOf<List<MetadataPlaylist>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var searchQuery by remember { mutableStateOf("") }
     val savedLocalPlaylists by localPlaylistRepository.playlistsFlow.collectAsStateWithLifecycle(emptyList())
     val hybridPlaylists = remember(savedLocalPlaylists, searchQuery) {
         savedLocalPlaylists.filter { it.isHybrid && (
@@ -105,8 +107,6 @@ fun AddToPlaylistPicker(
                 it.description?.contains(searchQuery, true) == true
         ) }
     }
-    var isLoading by remember { mutableStateOf(true) }
-    var searchQuery by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val searchState = rememberTextFieldState(searchQuery)
 
