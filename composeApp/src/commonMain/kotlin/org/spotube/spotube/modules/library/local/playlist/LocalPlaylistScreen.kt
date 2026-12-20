@@ -102,6 +102,7 @@ fun LocalPlaylistScreen(
                 onAddToQueue = viewModel::addToQueue,
                 onTrackClick = viewModel::playFrom,
                 onRemoveTrack = viewModel::removeTrack,
+                onMoveTrack = viewModel::moveTrack,
                 onEdit = viewModel::showEdit,
                 sharedElementKey = "local_playlist_art_${playlist.id}",
                 extraActions = {
