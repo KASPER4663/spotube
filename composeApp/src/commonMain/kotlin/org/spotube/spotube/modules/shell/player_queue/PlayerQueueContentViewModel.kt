@@ -346,15 +346,6 @@ class PlayerQueueContentViewModel(
         playlistFormController.submit(onSuccess = { showSaveQueueFlow.value = false }) {
             when (data.source) {
                 PlaylistFormSource.Local -> {
-                    val localPaths = entries.filterIsInstance<QueueEntry.LocalTrack>().map { it.url }
-                    localPlaylistRepository.create(
-                        name = data.name,
-                        description = data.description.ifBlank { null },
-                        coverBase64 = coverBase64.ifBlank { null },
-                        trackPaths = localPaths
-                    )
-                }
-                PlaylistFormSource.Hybrid -> {
                     val mixedItems = entries.mapNotNull { entry ->
                         when (entry) {
                             is QueueEntry.LocalTrack -> LocalPlaylistItem.Local(entry.url)
@@ -367,7 +358,6 @@ class PlayerQueueContentViewModel(
                         description = data.description.ifBlank { null },
                         coverBase64 = coverBase64.ifBlank { null },
                         trackPaths = mixedItems.filterIsInstance<LocalPlaylistItem.Local>().map { it.path },
-                        isHybrid = true,
                         items = mixedItems
                     )
                 }
