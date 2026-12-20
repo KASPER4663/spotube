@@ -1,0 +1,181 @@
+diff --git a/composeApp/src/commonMain/kotlin/org/spotube/spotube/core/ui/component/LocalPlaylistCard.kt b/composeApp/src/commonMain/kotlin/org/spotube/spotube/core/ui/component/LocalPlaylistCard.kt
+@@ -31,6 +31,7 @@
+ import org.spotube.spotube.modules.library.local.LocalMediaCollectionsRepository
+ import org.spotube.spotube.modules.library.local.indexByReferencePath
+ import org.spotube.spotube.modules.library.local.LocalPlaylist
++import org.spotube.spotube.modules.library.local.LocalPlaylistItem
+ import org.spotube.spotube.modules.library.local.decodeLocalCoverBase64
+ import kotlinx.coroutines.launch
+ import org.jetbrains.compose.resources.pluralStringResource
+@@ -59,16 +60,20 @@
+     // Resolved on demand from the current index snapshot; missing paths are skipped.
+     fun resolveEntries(): List<QueueEntry> {
+         val tracksByPath = collectionsRepository.tracks.value.indexByReferencePath()
+-        return playlist.trackPaths.mapNotNull { path ->
+-            tracksByPath[path]?.let { track ->
+-                QueueEntry.LocalTrack(
+-                    name = track.name,
+-                    artists = track.artists,
+-                    duration = track.durationMs,
+-                    album = track.album,
+-                    coverBytes = track.coverBytes,
+-                    url = track.path
+-                )
++        return playlist.orderedItems.mapNotNull { item ->
++            when (item) {
++                is LocalPlaylistItem.LocalTrack -> tracksByPath[item.path]?.let { track ->
++                    QueueEntry.LocalTrack(
++                        name = track.name,
++                        artists = track.artists,
++                        duration = track.durationMs,
++                        album = track.album,
++                        coverBytes = track.coverBytes,
++                        url = track.path)
++                }
++                is LocalPlaylistItem.StreamingTrack -> QueueEntry.StreamingTrack(
++                    track = item.track,
++                    url = "")
+             }
+         }
+     }
+@@ -78,8 +83,8 @@
+         subtitle = playlist.description?.takeIf { it.isNotBlank() }
+             ?: pluralStringResource(
+                 Res.plurals.library_local_tracks_count,
+-                playlist.trackPaths.size,
+-                playlist.trackPaths.size
++                playlist.orderedItems.size,
++                playlist.orderedItems.size
+             ),
+         imageModel = artworkOverride ?: decodeLocalCoverBase64(playlist.coverBase64),
+         isPlaying = currentCollectionEntry?.id == playlist.id,
+diff --git a/composeApp/src/commonMain/kotlin/org/spotube/spotube/modules/library/local/LocalPlaylistModels.kt b/composeApp/src/commonMain/kotlin/org/spotube/spotube/modules/library/local/LocalPlaylistModels.kt
+@@ -18,6 +18,7 @@
+ package org.spotube.spotube.modules.library.local
+ 
+ import kotlinx.serialization.Serializable
++import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+@@ -32,9 +33,29 @@
+     val description: String? = null,
+     /** Downscaled JPEG cover, base64-encoded; `null` falls back to the first track's embedded art. */
+     val coverBase64: String? = null,
+-    /** Track paths in user-chosen order; duplicates are not allowed. */
++    /** Legacy/local-file references, retained for backward compatibility with older app versions. */
+     val trackPaths: List<String> = emptyList(),
+-    val createdAtEpochMs: Long = 0)
++    val createdAtEpochMs: Long = 0,
++    /**
++     * Ordered mixed-media contents. `null`/empty means this is a legacy local-only playlist and
++     * [trackPaths] is used to reconstruct its entries. Keeping [trackPaths] also lets older
++     * versions continue to see local songs if the playlist is opened there.
++     */
++    val items: List<LocalPlaylistItem> = emptyList()) {
++    val orderedItems: List<LocalPlaylistItem>
++        get() = items.ifEmpty { trackPaths.map { LocalPlaylistItem.LocalTrack(it) } }
++}
++
++@Serializable
++sealed interface LocalPlaylistItem {
++    @Serializable
++    data class LocalTrack(val path: String) : LocalPlaylistItem
++
++    @Serializable
++    data class StreamingTrack(val track: MetadataTrack) : LocalPlaylistItem
++}
+diff --git a/composeApp/src/commonMain/kotlin/org/spotube/spotube/modules/library/local/LocalPlaylistRepository.kt b/composeApp/src/commonMain/kotlin/org/spotube/spotube/modules/library/local/LocalPlaylistRepository.kt
+@@ -18,6 +18,7 @@
+ package org.spotube.spotube.modules.library.local
+ 
+ import kotlinx.coroutines.flow.Flow
++import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+@@ -77,6 +78,29 @@
+     suspend fun addTracks(playlistId: String, paths: List<String>) {
+         updatePlaylist(playlistId) { playlist ->
+             playlist.copy(trackPaths = (playlist.trackPaths + paths).distinct())
+@@ -88,6 +112,19 @@
+     }
++
++    suspend fun addStreamingTrack(playlistId: String, track: MetadataTrack) {
++        updatePlaylist(playlistId) { playlist ->
++            val current = playlist.orderedItems
++            val next = current + LocalPlaylistItem.StreamingTrack(track)
++            playlist.copy(items = next)
++        }
++    }
++
++    suspend fun removeItem(playlistId: String, index: Int) {
++        updatePlaylist(playlistId) { playlist ->
++            val next = playlist.orderedItems.toMutableList().also { if (index in it.indices) it.removeAt(index) }
++            playlist.copy(items = next, trackPaths = next.filterIsInstance<LocalPlaylistItem.LocalTrack>().map { it.path })
++        }
++    }
++
++    suspend fun reorderItems(playlistId: String, from: Int, to: Int) {
++        updatePlaylist(playlistId) { playlist ->
++            val next = playlist.orderedItems.toMutableList()
++            if (from in next.indices && to in next.indices) {
++                val moved = next.removeAt(from)
++                next.add(to, moved)
++            }
++            playlist.copy(items = next, trackPaths = next.filterIsInstance<LocalPlaylistItem.LocalTrack>().map { it.path })
++        }
++    }
+@@ -117,7 +154,10 @@
+             playlist.copy(
+-                trackPaths = playlist.trackPaths.map { path -> movedPaths[path] ?: path }
++                trackPaths = playlist.trackPaths.map { path -> movedPaths[path] ?: path },
++                items = playlist.items.map { item ->
++                    if (item is LocalPlaylistItem.LocalTrack) LocalPlaylistItem.LocalTrack(movedPaths[item.path] ?: item.path) else item
++                }
+             )
+         }
+     }
+diff --git a/composeApp/src/commonMain/kotlin/org/spotube/spotube/modules/library/local/playlist/LocalPlaylistViewModel.kt b/composeApp/src/commonMain/kotlin/org/spotube/spotube/modules/library/local/playlist/LocalPlaylistViewModel.kt
+@@ -18,6 +18,7 @@
+ package org.spotube.spotube.modules.library.local.playlist
+ 
+ import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
++import org.spotube.spotube.modules.library.local.LocalPlaylistItem
+@@ -71,7 +72,7 @@
+-        val tracks = playlist.trackPaths.mapNotNull { path -> tracksByPath[path] }
++        val tracks = playlist.orderedItems.mapNotNull { item -> if (item is LocalPlaylistItem.LocalTrack) tracksByPath[item.path] else null }
+@@ -90,7 +91,7 @@
+-        playlist.trackPaths.forEach { path -> repository.removeTrack(playlistId, path) }
++        playlist.orderedItems.filterIsInstance<LocalPlaylistItem.LocalTrack>().forEach { repository.removeTrack(playlistId, it.path) }
+@@ -124,7 +125,7 @@
+-        val paths = playlist.trackPaths
++        val paths = playlist.orderedItems.filterIsInstance<LocalPlaylistItem.LocalTrack>().map { it.path }
+diff --git a/composeApp/src/commonMain/kotlin/org/spotube/spotube/modules/library/playlist/AddToPlaylistPicker.kt b/composeApp/src/commonMain/kotlin/org/spotube/spotube/modules/library/playlist/AddToPlaylistPicker.kt
+@@ -18,6 +18,7 @@
+ package org.spotube.spotube.modules.library.playlist
+ 
+ import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
++import org.spotube.spotube.modules.library.local.LocalPlaylist
+@@ -45,6 +46,12 @@
+-        val playlists = playlistRepository.playlists()
++        val playlists = playlistRepository.playlists()
++        val localPlaylists = localPlaylistRepository.playlists()
+@@ -83,6 +89,12 @@
++        localPlaylists.forEach { playlist ->
++            items.add(PlaylistItem.Local(playlist))
++        }
+@@ -115,6 +127,8 @@
++            is PlaylistItem.Local -> localPlaylistRepository.addStreamingTrack(item.playlist.id, track)
+diff --git a/composeApp/src/commonMain/kotlin/org/spotube/spotube/modules/shell/player_queue/PlayerQueueContent.kt b/composeApp/src/commonMain/kotlin/org/spotube/spotube/modules/shell/player_queue/PlayerQueueContent.kt
+@@ -18,6 +18,7 @@
+ package org.spotube.spotube.modules.shell.player_queue
+ 
+ import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
+@@ -121,6 +122,7 @@
++        AddToPlaylistPicker(track = entry.track)
+diff --git a/composeApp/src/commonMain/kotlin/org/spotube/spotube/modules/shell/player_queue/PlayerQueueContentViewModel.kt b/composeApp/src/commonMain/kotlin/org/spotube/spotube/modules/shell/player_queue/PlayerQueueContentViewModel.kt
+@@ -18,6 +18,7 @@
+ package org.spotube.spotube.modules.shell.player_queue
+ 
+ import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
+@@ -76,6 +77,7 @@
++    val localPlaylistRepository = LocalPlaylistRepository
+diff --git a/composeApp/src/jvmTest/kotlin/org/spotube/spotube/modules/library/local/LocalPlaylistRepositoryTest.kt b/composeApp/src/jvmTest/kotlin/org/spotube/spotube/modules/library/local/LocalPlaylistRepositoryTest.kt
+@@ -18,6 +18,7 @@
+ package org.spotube.spotube.modules.library.local
+
