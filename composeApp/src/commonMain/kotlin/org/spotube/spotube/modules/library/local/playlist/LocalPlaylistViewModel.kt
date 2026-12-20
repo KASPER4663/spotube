@@ -79,7 +79,6 @@ data class LocalTrackPickerTrackUi(
 
 private data class ResolvedPlaylistItem(
     val key: String,
-    val ui: LocalPlaylistTrackUi,
     val queueEntry: QueueEntry
 )
 
@@ -227,19 +226,11 @@ class LocalPlaylistViewModel(
                     val track = tracksByPath[item.path] ?: return@mapNotNull null
                     ResolvedPlaylistItem(
                         key = item.path,
-                        ui = LocalPlaylistTrackUi(
-                            path = item.path,
-                            title = track.name,
-                            subtitle = track.artists.joinToString(" • "),
-                            durationLabel = null,
-                            artwork = track.coverBytes
-                        ),
                         queueEntry = track.toQueueEntry()
                     )
                 }
                 is LocalPlaylistItem.Streaming -> ResolvedPlaylistItem(
                     key = "streaming:${item.track.id}",
-                    ui = item.track.toPlaylistTrackUi(),
                     queueEntry = QueueEntry.StreamingTrack(track = item.track, url = "")
                 )
             }
