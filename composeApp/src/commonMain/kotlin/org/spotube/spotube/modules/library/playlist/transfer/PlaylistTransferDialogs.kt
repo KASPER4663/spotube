@@ -217,8 +217,6 @@ fun PlaylistImportDialog(
                                             PlaylistFormSource.Online -> Res.string.library_playlist_form_source_online
                                             PlaylistFormSource.Local -> Res.string.library_playlist_form_source_local
                                             PlaylistFormSource.Hybrid -> Res.string.library_playlist_form_source_hybrid
-                                            PlaylistFormSource.Hybrid -> Res.string.library_playlist_form_source_hybrid
-                                            PlaylistFormSource.Hybrid -> Res.string.library_playlist_form_source_hybrid
                                         }
                                     )
                                 )
