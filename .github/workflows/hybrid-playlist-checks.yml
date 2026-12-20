@@ -40,4 +40,4 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
       - name: Run JVM regression tests and Android debug build
-        run: ./gradlew :composeApp:jvmTest :composeApp:assembleDebug
+        run: ./gradlew :composeApp:jvmTest :composeApp:assembleStableDebug
