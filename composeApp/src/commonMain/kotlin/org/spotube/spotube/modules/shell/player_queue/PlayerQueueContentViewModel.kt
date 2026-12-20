@@ -353,6 +353,23 @@ class PlayerQueueContentViewModel(
                         trackPaths = localPaths
                     )
                 }
+                PlaylistFormSource.Hybrid -> {
+                    val mixedItems = entries.mapNotNull { entry ->
+                        when (entry) {
+                            is QueueEntry.LocalTrack -> LocalPlaylistItem.Local(entry.url)
+                            is QueueEntry.StreamingTrack -> LocalPlaylistItem.Streaming(entry.track)
+                            else -> null
+                        }
+                    }
+                    localPlaylistRepository.create(
+                        name = data.name,
+                        description = data.description.ifBlank { null },
+                        coverBase64 = coverBase64.ifBlank { null },
+                        trackPaths = mixedItems.filterIsInstance<LocalPlaylistItem.Local>().map { it.path },
+                        isHybrid = true,
+                        items = mixedItems
+                    )
+                }
                 PlaylistFormSource.Online -> {
                     val trackIds = entries.filterIsInstance<QueueEntry.StreamingTrack>().map { it.track.id }
                     libraryRepository.createPlaylist(
