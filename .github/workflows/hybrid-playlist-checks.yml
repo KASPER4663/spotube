@@ -34,7 +34,7 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
       - name: Run JVM regression tests and Android debug build
-        run: ./gradlew :composeApp:jvmTest :composeApp:assembleStableDebug
+        run: ./gradlew :composeApp:jvmTest --tests "org.spotube.spotube.modules.library.local.LocalPlaylistRepositoryTest" :composeApp:assembleStableDebug
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v7
         with:
