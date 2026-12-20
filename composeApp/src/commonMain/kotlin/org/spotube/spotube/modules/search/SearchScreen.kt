@@ -521,7 +521,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                     )
                 }
             },
-            onHybridPlaylistSelected = { playlistId ->
+            onLocalPlaylistSelected = { playlistId ->
                 scope.launch {
                     localPlaylistRepository.addStreamingTracks(playlistId, tracksToAddToPlaylist)
                 }
