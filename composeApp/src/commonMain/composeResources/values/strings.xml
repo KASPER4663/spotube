@@ -1332,8 +1332,6 @@
     <string name="library_playlist_form_change_image">Change Image</string>
     <string name="library_playlist_form_pick_image">Pick Image</string>
     <string name="library_playlist_form_source_label">Save to</string>
-    <string name="library_playlist_form_source_hybrid">Hybrid</string>
-    <string name="library_playlist_form_source_hybrid_description">Mix songs stored on your phone with tracks from Spotube.</string>
     <string name="library_playlist_form_source_online">Online account</string>
     <string name="library_playlist_form_source_online_description">Created through your signed-in music account.</string>
     <string name="library_playlist_form_source_local">On this device</string>
