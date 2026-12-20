@@ -92,7 +92,7 @@ fun AddToPlaylistPicker(
     modifier: Modifier = Modifier,
     libraryRepository: LibraryRepository = koinInject(),
     localPlaylistRepository: LocalPlaylistRepository = koinInject(),
-    onHybridPlaylistSelected: (String) -> Unit = {}) {
+    onLocalPlaylistSelected: (String) -> Unit = {}) {
     if (!visible) return
 
     val isLargeScreen = currentWindowWidthBreakpoint() isAtLeast WindowBreakpoints.Medium
@@ -101,11 +101,11 @@ fun AddToPlaylistPicker(
     var isLoading by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
     val savedLocalPlaylists by localPlaylistRepository.playlistsFlow.collectAsStateWithLifecycle(emptyList())
-    val hybridPlaylists = remember(savedLocalPlaylists, searchQuery) {
-        savedLocalPlaylists.filter { it.isHybrid && (
+    val localPlaylists = remember(savedLocalPlaylists, searchQuery) {
+        savedLocalPlaylists.filter {
             searchQuery.isBlank() || it.name.contains(searchQuery, true) ||
                 it.description?.contains(searchQuery, true) == true
-        ) }
+        }
     }
     val scope = rememberCoroutineScope()
     val searchState = rememberTextFieldState(searchQuery)
@@ -160,14 +160,14 @@ fun AddToPlaylistPicker(
 
             PlaylistPickerContent(
                 playlists = filteredPlaylists,
-                hybridPlaylists = hybridPlaylists,
+                localPlaylists = localPlaylists,
                 isLoading = isLoading,
                 onPlaylistSelected = { playlistId ->
                     onPlaylistSelected(playlistId)
                     onDismiss()
                 },
-                onHybridPlaylistSelected = { playlistId ->
-                    onHybridPlaylistSelected(playlistId)
+                onLocalPlaylistSelected = { playlistId ->
+                    onLocalPlaylistSelected(playlistId)
                     onDismiss()
                 })
         }
@@ -199,15 +199,15 @@ fun AddToPlaylistPicker(
 @Composable
 private fun PlaylistPickerContent(
     playlists: List<MetadataPlaylist>,
-    hybridPlaylists: List<LocalPlaylist>,
+    localPlaylists: List<LocalPlaylist>,
     isLoading: Boolean,
     onPlaylistSelected: (String) -> Unit,
-    onHybridPlaylistSelected: (String) -> Unit) {
+    onLocalPlaylistSelected: (String) -> Unit) {
     if (isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(Res.string.library_add_to_playlist_loading))
         }
-    } else if (playlists.isEmpty() && hybridPlaylists.isEmpty()) {
+    } else if (playlists.isEmpty() && localPlaylists.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(Res.string.library_add_to_playlist_empty))
         }
@@ -220,10 +220,10 @@ private fun PlaylistPickerContent(
                     playlist = playlist,
                     onClick = { onPlaylistSelected(playlist.id) })
             }
-            itemsWithUniqueKeys(hybridPlaylists, id = { it.id }) { playlist ->
-                HybridPlaylistPickerRow(
+            itemsWithUniqueKeys(localPlaylists, id = { it.id }) { playlist ->
+                LocalPlaylistPickerRow(
                     playlist = playlist,
-                    onClick = { onHybridPlaylistSelected(playlist.id) })
+                    onClick = { onLocalPlaylistSelected(playlist.id) })
             }
         }
     }
@@ -231,7 +231,7 @@ private fun PlaylistPickerContent(
 
 
 @Composable
-private fun HybridPlaylistPickerRow(
+private fun LocalPlaylistPickerRow(
     playlist: LocalPlaylist,
     onClick: () -> Unit
 ) {
@@ -250,7 +250,7 @@ private fun HybridPlaylistPickerRow(
                 .clip(RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = "H", style = AppTheme.typography.titleMedium)
+            Text(text = playlist.name.take(1).uppercase(), style = AppTheme.typography.titleMedium)
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -261,7 +261,7 @@ private fun HybridPlaylistPickerRow(
             )
             val count = playlist.orderedItems().size
             Text(
-                text = "$count tracks • Hybrid",
+                text = pluralStringResource(Res.plurals.library_local_tracks_count, count, count),
                 style = AppTheme.typography.bodySmall,
                 color = AppTheme.colors.onSurfaceVariant
             )
