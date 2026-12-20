@@ -58,7 +58,6 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
         description: String? = null,
         coverBase64: String? = null,
         trackPaths: List<String> = emptyList(),
-        isHybrid: Boolean = false,
         items: List<LocalPlaylistItem> = emptyList()): LocalPlaylist {
         val initialItems = if (items.isNotEmpty()) items else trackPaths.distinct().map { LocalPlaylistItem.Local(it) }
         val playlist = LocalPlaylist(
@@ -66,10 +65,9 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
             name = name.trim(),
             description = description?.trim()?.takeIf { it.isNotBlank() },
             coverBase64 = coverBase64?.takeIf { it.isNotBlank() },
-            trackPaths = if (isHybrid) initialItems.filterIsInstance<LocalPlaylistItem.Local>().map { it.path } else trackPaths.distinct(),
-            isHybrid = isHybrid,
-            items = if (isHybrid) initialItems else emptyList(),
-            createdAtEpochMs = Clock.System.now().toEpochMilliseconds())
+            trackPaths = initialItems.filterIsInstance<LocalPlaylistItem.Local>().map { it.path },
+            items = initialItems,
+            createdAtEpochMs = Clock.System.now().toEpochMilliseconds()
         mutate { it + playlist }
         return playlist
     }
@@ -108,23 +106,25 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
     suspend fun addTracks(id: String, trackPaths: List<String>) {
         if (trackPaths.isEmpty()) return
         update(id) { playlist ->
-            val newPaths = trackPaths.distinct().filterNot { it in playlist.trackPaths }
-            if (playlist.isHybrid) {
-                playlist.copy(
-                    trackPaths = playlist.trackPaths + newPaths,
-                    items = playlist.orderedItems() + newPaths.map { LocalPlaylistItem.Local(it) }
-                )
-            } else {
-                playlist.copy(trackPaths = playlist.trackPaths + newPaths)
-            }
+            val existingPaths = playlist.orderedItems()
+                .filterIsInstance<LocalPlaylistItem.Local>()
+                .map { it.path }
+                .toSet()
+            val additions = trackPaths.distinct()
+                .filterNot { it in existingPaths }
+                .map { LocalPlaylistItem.Local(it) }
+            val nextItems = playlist.orderedItems() + additions
+            playlist.copy(
+                trackPaths = nextItems.filterIsInstance<LocalPlaylistItem.Local>().map { it.path },
+                items = nextItems
+            )
         }
     }
 
-    /** Appends provider tracks to a hybrid playlist, preserving order and avoiding duplicates. */
+    /** Appends provider tracks to any device playlist, preserving order and avoiding duplicates. */
     suspend fun addStreamingTracks(id: String, tracks: List<MetadataTrack>) {
         if (tracks.isEmpty()) return
         update(id) { playlist ->
-            if (!playlist.isHybrid) return@update playlist
             val existingIds = playlist.orderedItems()
                 .filterIsInstance<LocalPlaylistItem.Streaming>()
                 .map { it.track.id }
@@ -132,7 +132,11 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
             val additions = tracks.distinctBy { it.id }
                 .filterNot { it.id in existingIds }
                 .map { LocalPlaylistItem.Streaming(it) }
-            playlist.copy(items = playlist.orderedItems() + additions)
+            val nextItems = playlist.orderedItems() + additions
+            playlist.copy(
+                trackPaths = nextItems.filterIsInstance<LocalPlaylistItem.Local>().map { it.path },
+                items = nextItems
+            )
         }
     }
 
@@ -141,7 +145,7 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
         update(id) { playlist ->
             val next = playlist.orderedItems().filterNot { it == item }
             playlist.copy(
-                items = if (playlist.isHybrid) next else emptyList(),
+                items = next,
                 trackPaths = next.filterIsInstance<LocalPlaylistItem.Local>().map { it.path }
             )
         }
@@ -154,7 +158,7 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
             if (fromIndex !in items.indices || toIndex !in items.indices) return@update playlist
             items.add(toIndex, items.removeAt(fromIndex))
             playlist.copy(
-                items = if (playlist.isHybrid) items else emptyList(),
+                items = items,
                 trackPaths = items.filterIsInstance<LocalPlaylistItem.Local>().map { it.path }
             )
         }
@@ -167,7 +171,7 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
             }
             playlist.copy(
                 trackPaths = playlist.trackPaths.filterNot { it == trackPath },
-                items = if (playlist.isHybrid) nextItems else emptyList()
+                items = nextItems
             )
         }
     }
@@ -182,7 +186,7 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
                 }.distinct()
                 playlist.copy(
                     trackPaths = playlist.trackPaths.map { destinations[it] ?: it }.distinct(),
-                    items = if (playlist.isHybrid) remappedItems else emptyList()
+                    items = remappedItems
                 )
             }
         }
