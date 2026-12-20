@@ -251,7 +251,7 @@ class LocalPlaylistViewModel(
         return LocalPlaylistTrackUi(
             path = "streaming:$id",
             title = title,
-            subtitle = artists.joinToString(" • ") { it.name }.ifBlank { null },
+            subtitle = artists.joinToString(" • ") { it.name }.takeIf { it.isNotBlank() },
             durationLabel = if (seconds > 0) "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}" else null,
             artwork = null
         )
