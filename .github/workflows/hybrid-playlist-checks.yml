@@ -1,9 +1,6 @@
 name: Hybrid playlist checks
 
 on:
-  push:
-    branches:
-      - feature/hybrid-playlists
   pull_request:
     branches:
       - master
