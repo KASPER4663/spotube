@@ -182,6 +182,8 @@
     <string name="local_playlist_add_tracks_search_placeholder">Search local tracks…</string>
     <string name="local_playlist_add_tracks_empty">No local tracks found</string>
     <string name="local_playlist_add_tracks_selected_count">Selected %1$d</string>
+    <string name="local_playlist_move_track_up">Move up</string>
+    <string name="local_playlist_move_track_down">Move down</string>
     <string name="local_playlist_remove_track">Remove from this playlist</string>
     <string name="local_playlist_delete">Delete playlist</string>
     <string name="local_playlist_delete_title">Delete playlist?</string>
