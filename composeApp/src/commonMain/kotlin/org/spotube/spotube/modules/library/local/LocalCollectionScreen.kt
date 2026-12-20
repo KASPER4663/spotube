@@ -94,7 +94,6 @@ fun LocalCollectionScreen(
     isPlaying: Boolean = false,
     onEdit: (() -> Unit)? = null,
     onRemoveTrack: ((String) -> Unit)? = null,
-    onMoveTrack: ((String, Int) -> Unit)? = null,
     extraActions: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
     emptyContent: (@Composable () -> Unit)? = null,
@@ -103,6 +102,7 @@ fun LocalCollectionScreen(
     sharedElementKey: String? = null,
     /** Used by the headless layout gallery, which has no desktop Window for ApplicationMainBar. */
     showTopBar: Boolean = true,
+    onMoveTrack: ((String, Int) -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     val collapsed by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 400 } }
