@@ -94,6 +94,7 @@ fun LocalCollectionScreen(
     isPlaying: Boolean = false,
     onEdit: (() -> Unit)? = null,
     onRemoveTrack: ((String) -> Unit)? = null,
+    onMoveTrack: ((String, Int) -> Unit)? = null,
     extraActions: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
     emptyContent: (@Composable () -> Unit)? = null,
@@ -154,7 +155,7 @@ fun LocalCollectionScreen(
                     Box(Modifier.fillMaxWidth()) {
                         Column {
                             if (index > 0) MillenniumSeparator()
-                            LocalCollectionTrackRow(index + 1, track, onTrackClick, onRemoveTrack)
+                            LocalCollectionTrackRow(index + 1, tracks.size, track, onTrackClick, onRemoveTrack, onMoveTrack)
                         }
                     }
                 }
@@ -172,9 +173,11 @@ fun LocalCollectionScreen(
 @Composable
 private fun LocalCollectionTrackRow(
     index: Int,
+    totalTracks: Int,
     track: LocalCollectionTrack,
     onTrackClick: (String) -> Unit,
-    onRemoveTrack: ((String) -> Unit)?
+    onRemoveTrack: ((String) -> Unit)?,
+    onMoveTrack: ((String, Int) -> Unit)?
 ) {
     val look = AppComponents.slot(ContentSlots.TrackRow)[AppState.Default]
     MillenniumListTile(
@@ -193,7 +196,7 @@ private fun LocalCollectionTrackRow(
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(look.trailingSpacing)) {
                 track.durationLabel?.let { Text(it, style = look.durationStyle) }
-                if (onRemoveTrack != null) {
+                if (onRemoveTrack != null || onMoveTrack != null) {
                     // The destructive action is tucked into the row's options, not shown beside every title.
                     var expanded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
                     MillenniumDropdownMenu(
@@ -205,7 +208,19 @@ private fun LocalCollectionTrackRow(
                             }
                         }
                     ) {
-                        MillenniumDropdownMenuItem(
+                        if (onMoveTrack != null && index > 1) {
+                            MillenniumDropdownMenuItem(
+                                onClick = { onMoveTrack(track.path, -1); expanded = false },
+                                label = { Text(stringResource(Res.string.local_playlist_move_track_up)) }
+                            )
+                        }
+                        if (onMoveTrack != null && index < totalTracks) {
+                            MillenniumDropdownMenuItem(
+                                onClick = { onMoveTrack(track.path, 1); expanded = false },
+                                label = { Text(stringResource(Res.string.local_playlist_move_track_down)) }
+                            )
+                        }
+                        if (onRemoveTrack != null) MillenniumDropdownMenuItem(
                             onClick = { onRemoveTrack(track.path); expanded = false },
                             destructive = true,
                             label = { Text(stringResource(Res.string.local_playlist_remove_track)) }
