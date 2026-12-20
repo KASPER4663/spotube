@@ -323,6 +323,21 @@ class LocalPlaylistViewModel(
         }
     }
 
+    fun moveTrack(trackKey: String, direction: Int) {
+        if (direction == 0) return
+        val playlist = (uiState.value as? LocalPlaylistUiState.Loaded)?.playlist ?: return
+        val items = playlist.orderedItems()
+        val index = items.indexOfFirst { item ->
+            when (item) {
+                is LocalPlaylistItem.Local -> item.path == trackKey
+                is LocalPlaylistItem.Streaming -> "streaming:${item.track.id}" == trackKey
+            }
+        }
+        val target = index + direction.coerceIn(-1, 1)
+        if (index < 0 || target !in items.indices) return
+        viewModelScope.launch { localPlaylistRepository.moveItem(playlistId, index, target) }
+    }
+
     // ---------- Edit form ----------
 
     fun showEdit() = editForm.show()
