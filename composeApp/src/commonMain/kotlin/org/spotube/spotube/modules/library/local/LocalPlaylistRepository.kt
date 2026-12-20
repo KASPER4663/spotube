@@ -66,7 +66,7 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
             coverBase64 = coverBase64?.takeIf { it.isNotBlank() },
             trackPaths = trackPaths.distinct(),
             isHybrid = isHybrid,
-            items = if (isHybrid) trackPaths.distinct().map(LocalPlaylistItem::Local) else emptyList(),
+            items = if (isHybrid) trackPaths.distinct().map { LocalPlaylistItem.Local(it) } else emptyList(),
             createdAtEpochMs = Clock.System.now().toEpochMilliseconds())
         mutate { it + playlist }
         return playlist
@@ -110,7 +110,7 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
             if (playlist.isHybrid) {
                 playlist.copy(
                     trackPaths = playlist.trackPaths + newPaths,
-                    items = playlist.orderedItems() + newPaths.map(LocalPlaylistItem::Local)
+                    items = playlist.orderedItems() + newPaths.map { LocalPlaylistItem.Local(it) }
                 )
             } else {
                 playlist.copy(trackPaths = playlist.trackPaths + newPaths)
@@ -129,7 +129,7 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
                 .toSet()
             val additions = tracks.distinctBy { it.id }
                 .filterNot { it.id in existingIds }
-                .map(LocalPlaylistItem::Streaming)
+                .map { LocalPlaylistItem.Streaming(it) }
             playlist.copy(items = playlist.orderedItems() + additions)
         }
     }
