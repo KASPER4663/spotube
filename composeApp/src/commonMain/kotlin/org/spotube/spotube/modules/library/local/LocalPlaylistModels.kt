@@ -38,7 +38,7 @@ sealed interface LocalPlaylistItem {
 
 /**
  * A user-created playlist stored on this device. Older local playlists continue to use
- * [trackPaths]; [items] is populated for hybrid playlists and stores mixed order.
+ * [trackPaths]; [items] stores the ordered local and streaming tracks for current playlists.
  */
 @Serializable
 data class LocalPlaylist(
@@ -51,9 +51,7 @@ data class LocalPlaylist(
     /** Legacy/local-only track paths in user-chosen order. Kept for backwards compatibility. */
     val trackPaths: List<String> = emptyList(),
     val createdAtEpochMs: Long = 0,
-    /** True when this device-stored playlist can contain both local and online tracks. */
-    val isHybrid: Boolean = false,
-    /** Ordered mixed items. Empty on older local playlists, which are read from [trackPaths]. */
+    /** Ordered local and streaming items. Empty on older playlists, which are read from [trackPaths]. */
     val items: List<LocalPlaylistItem> = emptyList()
 ) {
     /** Returns the authoritative order, transparently migrating legacy local-only playlists. */
