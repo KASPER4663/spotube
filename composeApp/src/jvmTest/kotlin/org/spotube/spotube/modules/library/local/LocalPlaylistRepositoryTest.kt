@@ -135,4 +135,63 @@ class LocalPlaylistRepositoryTest {
 
         assertTrue(repository.await().isEmpty())
     }
+
+    @Test
+    fun hybridPlaylistKeepsLocalAndStreamingItemsInOneOrder() = runBlocking {
+        val (repository, _) = repository()
+        val created = repository.create("Hybrid", trackPaths = listOf("local-a"), isHybrid = true)
+        val first = org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack(
+            id = "online-a", title = "Online A", durationMs = 120_000,
+            trackNumber = null, discNumber = null, artists = emptyList(), album = null,
+            thumbnails = null, explicit = null, popularity = null, isrcCode = null, externalUri = null
+        )
+        val second = first.copy(id = "online-b", title = "Online B")
+
+        repository.addStreamingTracks(created.id, listOf(first, second, first))
+        repository.addTracks(created.id, listOf("local-b"))
+
+        val playlist = repository.await().single()
+        assertTrue(playlist.isHybrid)
+        assertEquals(
+            listOf(
+                LocalPlaylistItem.Local("local-a"),
+                LocalPlaylistItem.Streaming(first),
+                LocalPlaylistItem.Streaming(second),
+                LocalPlaylistItem.Local("local-b")
+            ),
+            playlist.orderedItems()
+        )
+    }
+
+    @Test
+    fun hybridItemsCanBeRemovedAndReorderedWithoutLosingTrackTypes() = runBlocking {
+        val (repository, _) = repository()
+        val created = repository.create("Hybrid", trackPaths = listOf("local-a"), isHybrid = true)
+        val online = org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack(
+            id = "online-a", title = "Online A", durationMs = 120_000,
+            trackNumber = null, discNumber = null, artists = emptyList(), album = null,
+            thumbnails = null, explicit = null, popularity = null, isrcCode = null, externalUri = null
+        )
+        repository.addStreamingTracks(created.id, listOf(online))
+        repository.moveItem(created.id, fromIndex = 1, toIndex = 0)
+        repository.removeItem(created.id, LocalPlaylistItem.Local("local-a"))
+
+        val playlist = repository.await().single()
+        assertEquals(listOf(LocalPlaylistItem.Streaming(online)), playlist.orderedItems())
+        assertEquals(emptyList(), playlist.trackPaths)
+    }
+
+    @Test
+    fun legacyLocalPlaylistStillResolvesItsOriginalTrackOrder() = runBlocking {
+        val (repository, _) = repository()
+        val created = repository.create("Legacy", trackPaths = listOf("a", "b"))
+        val stored = repository.await().single()
+
+        assertTrue(!stored.isHybrid)
+        assertEquals(
+            listOf(LocalPlaylistItem.Local("a"), LocalPlaylistItem.Local("b")),
+            stored.orderedItems()
+        )
+    }
+
 }
