@@ -41,3 +41,9 @@ jobs:
         run: chmod +x gradlew
       - name: Run JVM regression tests and Android debug build
         run: ./gradlew :composeApp:jvmTest :composeApp:assembleStableDebug
+      - name: Upload Android debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Spotube-hybrid-playlist-debug-apk
+          path: composeApp/build/outputs/apk/stable/debug/*.apk
+          if-no-files-found: error
