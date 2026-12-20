@@ -119,6 +119,7 @@ import org.spotube.spotube.isDesktop
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
 import org.spotube.spotube.modules.library.LibraryRepository
+import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
 import org.spotube.spotube.modules.library.playlist.AddToPlaylistPicker
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 import org.spotube.spotube.resources.iconsax.Iconsax
@@ -168,6 +169,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
     val searchResultsTitle = stringResource(Res.string.search_results_title)
     val downloadsViewModel: DownloadsViewModel = koinViewModel()
     val libraryRepository: LibraryRepository = koinInject()
+    val localPlaylistRepository: LocalPlaylistRepository = koinInject()
     val blacklistRepository: BlacklistRepository = koinInject()
     val navigationCommands: NavigationCommands = koinInject()
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -517,6 +519,11 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                         playlistId,
                         tracksToAddToPlaylist.map { it.id }
                     )
+                }
+            },
+            onHybridPlaylistSelected = { playlistId ->
+                scope.launch {
+                    localPlaylistRepository.addStreamingTracks(playlistId, tracksToAddToPlaylist)
                 }
             })
     }
