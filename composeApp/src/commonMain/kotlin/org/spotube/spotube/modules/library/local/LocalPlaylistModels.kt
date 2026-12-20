@@ -59,7 +59,7 @@ data class LocalPlaylist(
     /** Returns the authoritative order, transparently migrating legacy local-only playlists. */
     fun orderedItems(): List<LocalPlaylistItem> =
         if (items.isNotEmpty()) items
-        else trackPaths.map(LocalPlaylistItem::Local)
+        else trackPaths.map { LocalPlaylistItem.Local(it) }
 }
 
 const val LOCAL_PLAYLIST_ID_PREFIX = "local:"
