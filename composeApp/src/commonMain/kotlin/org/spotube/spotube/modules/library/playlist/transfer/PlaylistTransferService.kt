@@ -37,6 +37,7 @@ import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.library.local.LocalMediaCollectionsRepository
 import org.spotube.spotube.modules.library.local.LocalPlaylist
 import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
+import org.spotube.spotube.modules.library.local.LocalPlaylistItem
 import org.spotube.spotube.modules.library.local.indexByReferencePath
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaTrack
 import org.spotube.spotube.modules.library.playlist.LibraryPlaylistEntry
@@ -98,20 +99,32 @@ class PlaylistTransferService(
         format: PlaylistTransferFormat
     ): String {
         val byPath = localCollections.tracks.value.indexByReferencePath()
-        val resolvedTracks = playlist.trackPaths.map { path ->
-            val track = byPath[path]
-            if (track != null) {
-                TransferTrack(
-                    title = track.name,
-                    artists = track.artists,
-                    album = track.album,
-                    durationMs = track.durationMs,
-                    path = track.path
-                )
-            } else {
-                TransferTrack(
-                    title = path.substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.').ifBlank { path },
-                    path = path
+        val resolvedTracks = playlist.orderedItems().map { item ->
+            when (item) {
+                is LocalPlaylistItem.Local -> {
+                    val track = byPath[item.path]
+                    if (track != null) {
+                        TransferTrack(
+                            title = track.name,
+                            artists = track.artists,
+                            album = track.album,
+                            durationMs = track.durationMs,
+                            path = track.path
+                        )
+                    } else {
+                        TransferTrack(
+                            title = item.path.substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.').ifBlank { item.path },
+                            path = item.path
+                        )
+                    }
+                }
+                is LocalPlaylistItem.Streaming -> TransferTrack(
+                    title = item.track.title,
+                    artists = item.track.artists.map { it.name },
+                    album = item.track.album?.title,
+                    durationMs = item.track.durationMs,
+                    isrc = item.track.isrcCode,
+                    uri = item.track.externalUri
                 )
             }
         }

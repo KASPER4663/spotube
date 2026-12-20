@@ -17,12 +17,28 @@
 
 package org.spotube.spotube.modules.library.local
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 
 /**
- * A user-created playlist of on-device tracks. Tracks are referenced by the path/URI used by
- * [org.spotube.spotube.modules.library.local_tracks.media.LocalMediaTrack.path], so they stay in
- * sync with the local media index: files that disappear are simply skipped until re-indexed.
+ * A single ordered item in a device-stored playlist. Streaming tracks retain their provider
+ * metadata so the playlist remains independent of the provider's playlist API.
+ */
+@Serializable
+sealed interface LocalPlaylistItem {
+    @Serializable
+    @SerialName("local")
+    data class Local(val path: String) : LocalPlaylistItem
+
+    @Serializable
+    @SerialName("streaming")
+    data class Streaming(val track: MetadataTrack) : LocalPlaylistItem
+}
+
+/**
+ * A user-created playlist stored on this device. Older local playlists continue to use
+ * [trackPaths]; [items] stores the ordered local and streaming tracks for current playlists.
  */
 @Serializable
 data class LocalPlaylist(
@@ -32,9 +48,17 @@ data class LocalPlaylist(
     val description: String? = null,
     /** Downscaled JPEG cover, base64-encoded; `null` falls back to the first track's embedded art. */
     val coverBase64: String? = null,
-    /** Track paths in user-chosen order; duplicates are not allowed. */
+    /** Legacy/local-only track paths in user-chosen order. Kept for backwards compatibility. */
     val trackPaths: List<String> = emptyList(),
-    val createdAtEpochMs: Long = 0)
+    val createdAtEpochMs: Long = 0,
+    /** Ordered local and streaming items. Empty on older playlists, which are read from [trackPaths]. */
+    val items: List<LocalPlaylistItem> = emptyList()
+) {
+    /** Returns the authoritative order, transparently migrating legacy local-only playlists. */
+    fun orderedItems(): List<LocalPlaylistItem> =
+        if (items.isNotEmpty()) items
+        else trackPaths.map { LocalPlaylistItem.Local(it) }
+}
 
 const val LOCAL_PLAYLIST_ID_PREFIX = "local:"
 

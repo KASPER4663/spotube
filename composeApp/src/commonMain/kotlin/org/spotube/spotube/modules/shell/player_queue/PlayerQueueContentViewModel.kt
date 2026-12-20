@@ -34,6 +34,7 @@ import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.library.local.LocalPlaylist
 import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
+import org.spotube.spotube.modules.library.local.LocalPlaylistItem
 import org.spotube.spotube.modules.library.playlist.PlaylistFormController
 import org.spotube.spotube.modules.library.playlist.PlaylistFormData
 import org.spotube.spotube.modules.library.playlist.PlaylistFormSource
@@ -345,12 +346,19 @@ class PlayerQueueContentViewModel(
         playlistFormController.submit(onSuccess = { showSaveQueueFlow.value = false }) {
             when (data.source) {
                 PlaylistFormSource.Local -> {
-                    val localPaths = entries.filterIsInstance<QueueEntry.LocalTrack>().map { it.url }
+                    val mixedItems = entries.mapNotNull { entry ->
+                        when (entry) {
+                            is QueueEntry.LocalTrack -> LocalPlaylistItem.Local(entry.url)
+                            is QueueEntry.StreamingTrack -> LocalPlaylistItem.Streaming(entry.track)
+                            else -> null
+                        }
+                    }
                     localPlaylistRepository.create(
                         name = data.name,
                         description = data.description.ifBlank { null },
                         coverBase64 = coverBase64.ifBlank { null },
-                        trackPaths = localPaths
+                        trackPaths = mixedItems.filterIsInstance<LocalPlaylistItem.Local>().map { it.path },
+                        items = mixedItems
                     )
                 }
                 PlaylistFormSource.Online -> {

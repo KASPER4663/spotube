@@ -249,23 +249,19 @@ private fun PlaylistFormFields(
                                 index, PlaylistFormSource.entries.size)
                         ) {
                             Text(
-                                stringResource(
-                                    when (option) {
-                                        PlaylistFormSource.Online -> Res.string.library_playlist_form_source_online
-                                        PlaylistFormSource.Local -> Res.string.library_playlist_form_source_local
-                                    }
-                                )
+                                when (option) {
+                                    PlaylistFormSource.Online -> stringResource(Res.string.library_playlist_form_source_online)
+                                    PlaylistFormSource.Local -> stringResource(Res.string.library_playlist_form_source_local)
+                                }
                             )
                         }
                     }
                 }
                 Text(
-                    stringResource(
-                        when (source) {
-                            PlaylistFormSource.Online -> Res.string.library_playlist_form_source_online_description
-                            PlaylistFormSource.Local -> Res.string.library_playlist_form_source_local_description
-                        }
-                    ),
+                    when (source) {
+                        PlaylistFormSource.Online -> stringResource(Res.string.library_playlist_form_source_online_description)
+                        PlaylistFormSource.Local -> stringResource(Res.string.library_playlist_form_source_local_description)
+                    },
                     style = AppTheme.typography.bodySmall,
                     color = AppTheme.colors.onSurfaceVariant
                 )
