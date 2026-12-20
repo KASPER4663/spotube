@@ -54,6 +54,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import org.spotube.plugin_interfaces.plugin_apis.metadata.playlist.MetadataPlaylist
+import org.spotube.spotube.modules.library.local.LocalPlaylist
+import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxFilterSearch
@@ -87,12 +90,21 @@ fun AddToPlaylistPicker(
     onDismiss: () -> Unit,
     onPlaylistSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
-    libraryRepository: LibraryRepository = koinInject()) {
+    onHybridPlaylistSelected: (String) -> Unit = {},
+    libraryRepository: LibraryRepository = koinInject(),
+    localPlaylistRepository: LocalPlaylistRepository = koinInject()) {
     if (!visible) return
 
     val isLargeScreen = currentWindowWidthBreakpoint() isAtLeast WindowBreakpoints.Medium
 
     var playlists by remember { mutableStateOf<List<MetadataPlaylist>>(emptyList()) }
+    val savedLocalPlaylists by localPlaylistRepository.playlistsFlow.collectAsStateWithLifecycle(emptyList())
+    val hybridPlaylists = remember(savedLocalPlaylists, searchQuery) {
+        savedLocalPlaylists.filter { it.isHybrid && (
+            searchQuery.isBlank() || it.name.contains(searchQuery, true) ||
+                it.description?.contains(searchQuery, true) == true
+        ) }
+    }
     var isLoading by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -148,9 +160,14 @@ fun AddToPlaylistPicker(
 
             PlaylistPickerContent(
                 playlists = filteredPlaylists,
+                hybridPlaylists = hybridPlaylists,
                 isLoading = isLoading,
                 onPlaylistSelected = { playlistId ->
                     onPlaylistSelected(playlistId)
+                    onDismiss()
+                },
+                onHybridPlaylistSelected = { playlistId ->
+                    onHybridPlaylistSelected(playlistId)
                     onDismiss()
                 })
         }
@@ -182,13 +199,15 @@ fun AddToPlaylistPicker(
 @Composable
 private fun PlaylistPickerContent(
     playlists: List<MetadataPlaylist>,
+    hybridPlaylists: List<LocalPlaylist>,
     isLoading: Boolean,
-    onPlaylistSelected: (String) -> Unit) {
+    onPlaylistSelected: (String) -> Unit,
+    onHybridPlaylistSelected: (String) -> Unit) {
     if (isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(Res.string.library_add_to_playlist_loading))
         }
-    } else if (playlists.isEmpty()) {
+    } else if (playlists.isEmpty() && hybridPlaylists.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(Res.string.library_add_to_playlist_empty))
         }
@@ -201,6 +220,51 @@ private fun PlaylistPickerContent(
                     playlist = playlist,
                     onClick = { onPlaylistSelected(playlist.id) })
             }
+            itemsWithUniqueKeys(hybridPlaylists, id = { it.id }) { playlist ->
+                HybridPlaylistPickerRow(
+                    playlist = playlist,
+                    onClick = { onHybridPlaylistSelected(playlist.id) })
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun HybridPlaylistPickerRow(
+    playlist: LocalPlaylist,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = "H", style = AppTheme.typography.titleMedium)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = playlist.name,
+                style = AppTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val count = playlist.orderedItems().size
+            Text(
+                text = "$count tracks • Hybrid",
+                style = AppTheme.typography.bodySmall,
+                color = AppTheme.colors.onSurfaceVariant
+            )
         }
     }
 }
