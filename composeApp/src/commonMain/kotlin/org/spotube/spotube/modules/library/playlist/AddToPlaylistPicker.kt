@@ -90,9 +90,9 @@ fun AddToPlaylistPicker(
     onDismiss: () -> Unit,
     onPlaylistSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onHybridPlaylistSelected: (String) -> Unit = {},
     libraryRepository: LibraryRepository = koinInject(),
-    localPlaylistRepository: LocalPlaylistRepository = koinInject()) {
+    localPlaylistRepository: LocalPlaylistRepository = koinInject(),
+    onHybridPlaylistSelected: (String) -> Unit = {}) {
     if (!visible) return
 
     val isLargeScreen = currentWindowWidthBreakpoint() isAtLeast WindowBreakpoints.Medium
