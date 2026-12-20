@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import kotlin.random.Random
 import kotlin.time.Clock
 
@@ -56,13 +57,16 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
         name: String,
         description: String? = null,
         coverBase64: String? = null,
-        trackPaths: List<String> = emptyList()): LocalPlaylist {
+        trackPaths: List<String> = emptyList(),
+        isHybrid: Boolean = false): LocalPlaylist {
         val playlist = LocalPlaylist(
             id = newLocalPlaylistId(),
             name = name.trim(),
             description = description?.trim()?.takeIf { it.isNotBlank() },
             coverBase64 = coverBase64?.takeIf { it.isNotBlank() },
             trackPaths = trackPaths.distinct(),
+            isHybrid = isHybrid,
+            items = if (isHybrid) trackPaths.distinct().map(LocalPlaylistItem::Local) else emptyList(),
             createdAtEpochMs = Clock.System.now().toEpochMilliseconds())
         mutate { it + playlist }
         return playlist
@@ -102,13 +106,67 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
     suspend fun addTracks(id: String, trackPaths: List<String>) {
         if (trackPaths.isEmpty()) return
         update(id) { playlist ->
-            playlist.copy(trackPaths = playlist.trackPaths + trackPaths.filterNot { it in playlist.trackPaths })
+            val newPaths = trackPaths.distinct().filterNot { it in playlist.trackPaths }
+            if (playlist.isHybrid) {
+                playlist.copy(
+                    trackPaths = playlist.trackPaths + newPaths,
+                    items = playlist.orderedItems() + newPaths.map(LocalPlaylistItem::Local)
+                )
+            } else {
+                playlist.copy(trackPaths = playlist.trackPaths + newPaths)
+            }
+        }
+    }
+
+    /** Appends provider tracks to a hybrid playlist, preserving order and avoiding duplicates. */
+    suspend fun addStreamingTracks(id: String, tracks: List<MetadataTrack>) {
+        if (tracks.isEmpty()) return
+        update(id) { playlist ->
+            if (!playlist.isHybrid) return@update playlist
+            val existingIds = playlist.orderedItems()
+                .filterIsInstance<LocalPlaylistItem.Streaming>()
+                .map { it.track.id }
+                .toSet()
+            val additions = tracks.distinctBy { it.id }
+                .filterNot { it.id in existingIds }
+                .map(LocalPlaylistItem::Streaming)
+            playlist.copy(items = playlist.orderedItems() + additions)
+        }
+    }
+
+    /** Removes an item by its stable local path or provider track id. */
+    suspend fun removeItem(id: String, item: LocalPlaylistItem) {
+        update(id) { playlist ->
+            val next = playlist.orderedItems().filterNot { it == item }
+            playlist.copy(
+                items = if (playlist.isHybrid) next else emptyList(),
+                trackPaths = next.filterIsInstance<LocalPlaylistItem.Local>().map { it.path }
+            )
+        }
+    }
+
+    /** Moves an item within the mixed playlist without separating local and online tracks. */
+    suspend fun moveItem(id: String, fromIndex: Int, toIndex: Int) {
+        update(id) { playlist ->
+            val items = playlist.orderedItems().toMutableList()
+            if (fromIndex !in items.indices || toIndex !in items.indices) return@update playlist
+            items.add(toIndex, items.removeAt(fromIndex))
+            playlist.copy(
+                items = if (playlist.isHybrid) items else emptyList(),
+                trackPaths = items.filterIsInstance<LocalPlaylistItem.Local>().map { it.path }
+            )
         }
     }
 
     suspend fun removeTrack(id: String, trackPath: String) {
         update(id) { playlist ->
-            playlist.copy(trackPaths = playlist.trackPaths.filterNot { it == trackPath })
+            val nextItems = playlist.orderedItems().filterNot {
+                it is LocalPlaylistItem.Local && it.path == trackPath
+            }
+            playlist.copy(
+                trackPaths = playlist.trackPaths.filterNot { it == trackPath },
+                items = if (playlist.isHybrid) nextItems else emptyList()
+            )
         }
     }
 
@@ -117,7 +175,13 @@ class LocalPlaylistRepository(private val store: DataStore<Preferences>) {
         if (destinations.isEmpty()) return
         mutate { playlists ->
             playlists.map { playlist ->
-                playlist.copy(trackPaths = playlist.trackPaths.map { destinations[it] ?: it }.distinct())
+                val remappedItems = playlist.orderedItems().map { item ->
+                    if (item is LocalPlaylistItem.Local) item.copy(path = destinations[item.path] ?: item.path) else item
+                }.distinct()
+                playlist.copy(
+                    trackPaths = playlist.trackPaths.map { destinations[it] ?: it }.distinct(),
+                    items = if (playlist.isHybrid) remappedItems else emptyList()
+                )
             }
         }
     }
