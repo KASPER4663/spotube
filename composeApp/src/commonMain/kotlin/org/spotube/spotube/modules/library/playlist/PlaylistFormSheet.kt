@@ -249,25 +249,21 @@ private fun PlaylistFormFields(
                                 index, PlaylistFormSource.entries.size)
                         ) {
                             Text(
-                                stringResource(
-                                    when (option) {
-                                        PlaylistFormSource.Online -> Res.string.library_playlist_form_source_online
-                                        PlaylistFormSource.Local -> Res.string.library_playlist_form_source_local
-                                        PlaylistFormSource.Hybrid -> Res.string.library_playlist_form_source_hybrid
-                                    }
-                                )
+                                when (option) {
+                                    PlaylistFormSource.Online -> stringResource(Res.string.library_playlist_form_source_online)
+                                    PlaylistFormSource.Local -> stringResource(Res.string.library_playlist_form_source_local)
+                                    PlaylistFormSource.Hybrid -> "Hybrid"
+                                }
                             )
                         }
                     }
                 }
                 Text(
-                    stringResource(
-                        when (source) {
-                            PlaylistFormSource.Online -> Res.string.library_playlist_form_source_online_description
-                            PlaylistFormSource.Local -> Res.string.library_playlist_form_source_local_description
-                            PlaylistFormSource.Hybrid -> Res.string.library_playlist_form_source_hybrid_description
-                        }
-                    ),
+                    when (source) {
+                        PlaylistFormSource.Online -> stringResource(Res.string.library_playlist_form_source_online_description)
+                        PlaylistFormSource.Local -> stringResource(Res.string.library_playlist_form_source_local_description)
+                        PlaylistFormSource.Hybrid -> "Mix songs stored on your phone with tracks from Spotube."
+                    },
                     style = AppTheme.typography.bodySmall,
                     color = AppTheme.colors.onSurfaceVariant
                 )
