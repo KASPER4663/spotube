@@ -201,14 +201,14 @@ fun PlaylistImportDialog(
                         style = AppTheme.typography.labelLarge
                     )
                     MillenniumSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        PlaylistFormSource.entries.forEachIndexed { index, option ->
+                        PlaylistFormSource.entries.filter { it != PlaylistFormSource.Hybrid }.forEachIndexed { index, option ->
                             MillenniumSegmentedButton(
                                 selected = state.destination == option,
                                 onClick = { onDestinationChange(option) },
                                 enabled = !state.isImporting,
                                 shape = MillenniumSegmentedButtonDefaults.itemShape(
                                     index,
-                                    PlaylistFormSource.entries.size
+                                    PlaylistFormSource.entries.count { it != PlaylistFormSource.Hybrid }
                                 )
                             ) {
                                 Text(
@@ -216,6 +216,7 @@ fun PlaylistImportDialog(
                                         when (option) {
                                             PlaylistFormSource.Online -> Res.string.library_playlist_form_source_online
                                             PlaylistFormSource.Local -> Res.string.library_playlist_form_source_local
+                                            PlaylistFormSource.Hybrid -> Res.string.library_playlist_form_source_hybrid
                                         }
                                     )
                                 )
