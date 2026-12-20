@@ -31,6 +31,7 @@ import org.spotube.spotube.core.ui.component.cards.PlayableCard
 import org.spotube.spotube.modules.library.local.LocalMediaCollectionsRepository
 import org.spotube.spotube.modules.library.local.indexByReferencePath
 import org.spotube.spotube.modules.library.local.LocalPlaylist
+import org.spotube.spotube.modules.library.local.LocalPlaylistItem
 import org.spotube.spotube.modules.library.local.decodeLocalCoverBase64
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
@@ -59,16 +60,20 @@ fun LocalPlaylistCard(
     // Resolved on demand from the current index snapshot; missing paths are skipped.
     fun resolveEntries(): List<QueueEntry> {
         val tracksByPath = collectionsRepository.tracks.value.indexByReferencePath()
-        return playlist.trackPaths.mapNotNull { path ->
-            tracksByPath[path]?.let { track ->
-                QueueEntry.LocalTrack(
-                    name = track.name,
-                    artists = track.artists,
-                    duration = track.durationMs,
-                    album = track.album,
-                    coverBytes = track.coverBytes,
-                    url = track.path
-                )
+        return playlist.orderedItems().mapNotNull { item ->
+            when (item) {
+                is LocalPlaylistItem.Local -> tracksByPath[item.path]?.let { track ->
+                    QueueEntry.LocalTrack(
+                        name = track.name,
+                        artists = track.artists,
+                        duration = track.durationMs,
+                        album = track.album,
+                        coverBytes = track.coverBytes,
+                        url = track.path
+                    )
+                }
+                is LocalPlaylistItem.Streaming ->
+                    QueueEntry.StreamingTrack(track = item.track, url = "")
             }
         }
     }
@@ -78,8 +83,8 @@ fun LocalPlaylistCard(
         subtitle = playlist.description?.takeIf { it.isNotBlank() }
             ?: pluralStringResource(
                 Res.plurals.library_local_tracks_count,
-                playlist.trackPaths.size,
-                playlist.trackPaths.size
+                playlist.orderedItems().size,
+                playlist.orderedItems().size
             ),
         imageModel = artworkOverride ?: decodeLocalCoverBase64(playlist.coverBase64),
         isPlaying = currentCollectionEntry?.id == playlist.id,
