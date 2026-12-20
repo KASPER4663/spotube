@@ -317,7 +317,7 @@ class PlaylistTransferService(
             totalTracks += item.playlist.tracks.size
             try {
                 val res = when (destination) {
-                    PlaylistFormSource.Local -> importAsLocalPlaylist(item.playlist, item.sourceDir)
+                    PlaylistFormSource.Local, PlaylistFormSource.Hybrid -> importAsLocalPlaylist(item.playlist, item.sourceDir)
                     PlaylistFormSource.Online -> importAsOnlinePlaylist(item.playlist)
                 }
                 imported++
